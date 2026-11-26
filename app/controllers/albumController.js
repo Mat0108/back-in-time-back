@@ -25,8 +25,14 @@ exports.createAlbum = async (req,res) =>{
             res.status(200);
             res.json({message:"L'album a bien été crée"});
         }
-    })
-
-    
-    
+    })   
+}
+exports.getAllAlbum = async (req,res)=>{
+  try {
+    const album = await albumModel.find();
+    res.status(200).json(album);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Impossible de récupérer l'album", error });
+  }
 }

@@ -6,6 +6,13 @@ const https = require("https");
 const fs = require("fs");
 const path = require("path")
 const app = express();
+// Derrière Caddy : nécessaire pour que le rate-limit voie la vraie IP du client
+app.set("trust proxy", 1);
+require("dotenv").config(); // ne remplace pas les variables déjà définies par docker-compose
+if (!process.env.JWT_SECRET) {
+  console.error("JWT_SECRET manquant dans le .env");
+  process.exit(1);
+}
 let version = "1.0.0";
 // Middleware pour analyser les requêtes au format JSON
 app.use(express.json());
@@ -19,8 +26,8 @@ const allowedOrigins = [
   /\.netlify\.app$/,     
   /\.netlify\.live$/,   
   // 'https://abatjourimpromptu.fr', futur url de BackInTime
-  'http://localhost:3000',
-  'http://127.0.0.1:3000'
+  'http://localhost:4200',
+  'http://127.0.0.1:4200'
 ];
 
 var corsOptionsProd = {
@@ -66,14 +73,22 @@ async function connectWithRetry(maxRetries = 5, delay = 2000) {
 // Lancer la connexion
 connectWithRetry();
 // Import et configuration des routes de l'application
+const ApiChecker = require("./app/middleware/ApiChecker");
+const authRoute = require("./app/routes/authRoute");
 const imageRoute = require("./app/routes/imageRoute");
 const albumRoute = require("./app/routes/albumRoute");
-imageRoute(app,corsOptions);
-albumRoute(app,corsOptions)
+const astroRoute = require("./app/routes/AstroRoute")
+authRoute(app,corsOptions); // pas d'ApiChecker ici : c'est cette route qui délivre le token
+astroRoute(app,corsOptions);
+imageRoute(app,corsOptions,ApiChecker);
+albumRoute(app,corsOptions,ApiChecker)
 app.get("/", (req, res) => {
+  console.log(req)
   res.status(200)
   res.json({ message: `Bienvenue sur l'application BackInTime : ${version}` });
 });
+
+
 
 // Configuration du port d'écoute du serveur
 /*const options = {

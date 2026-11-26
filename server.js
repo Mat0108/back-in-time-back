@@ -27,7 +27,10 @@ const allowedOrigins = [
   /\.netlify\.live$/,   
   // 'https://abatjourimpromptu.fr', futur url de BackInTime
   'http://localhost:4200',
-  'http://127.0.0.1:4200'
+  'http://127.0.0.1:4200',
+  'http://localhost:3000',
+  'https://matthieubarnabe.fr'
+  
 ];
 
 var corsOptionsProd = {

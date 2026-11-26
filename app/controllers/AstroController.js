@@ -132,3 +132,28 @@ exports.getCount = async (req, res) => {
     res.status(500).json({ message: "Erreur lors du comptage des astros" });
   }
 };
+
+
+exports.rotateImage = async (req, res) => {
+  try {
+    const image = await astroModel.findById(req.params.astroId);
+    if (!image) {
+      return res.status(404).json({ message: "Image introuvable" });
+    }
+
+    const rotatedBuffer = await sharp(
+      Buffer.from(image.image.replace(/^data:.+;base64,/, ""), "base64")
+    )
+      .rotate(req.body.angle ?? 90)
+      .toBuffer();
+
+    const newImage = `data:image/jpeg;base64,${rotatedBuffer.toString("base64")}`;
+    image.image = newImage;
+    await image.save();
+
+    res.status(200).json({ image: newImage });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Impossible de faire pivoter l'image", error });
+  }
+};

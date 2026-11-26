@@ -11,4 +11,5 @@ module.exports = (server, corsConfig) => {
     server.get("/astro/getAllTag", cors(corsConfig), AstroController.getAllTag);
     server.get("/astro/getAllDate", cors(corsConfig), AstroController.getAllDate);
     server.get("/astro/getCount", cors(corsConfig), AstroController.getCount);
+    server.post("/astro/rotate/:astroId",cors(corsConfig),AstroController.rotateImage);
 }

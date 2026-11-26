@@ -95,3 +95,40 @@ exports.getAstroByTagsAndDates = async (req, res) => {
     res.status(500).json({ message: "Erreur lors de la récupération des astros" });
   }
 };
+
+// Liste de tous les tags existants, sans doublons, triés par ordre alphabétique
+// ex : ["galaxie", "lune", "nébuleuse"]
+exports.getAllTag = async (req, res) => {
+  try {
+    // distinct sur un tableau "aplatit" les tags de toutes les images
+    const tags = await astroModel.distinct("tag");
+    res.status(200).json(tags.filter(Boolean).sort((a, b) => a.localeCompare(b)));
+  } catch (error) {
+    console.error("Erreur récupération tags :", error);
+    res.status(500).json({ message: "Erreur lors de la récupération des tags" });
+  }
+};
+
+// Liste de toutes les dates (années) existantes, sans doublons, triées
+// ex : [2019, 2022, 2024]
+exports.getAllDate = async (req, res) => {
+  try {
+    const dates = await astroModel.distinct("date");
+    res.status(200).json(dates.filter((d) => d != null).sort((a, b) => a - b));
+  } catch (error) {
+    console.error("Erreur récupération dates :", error);
+    res.status(500).json({ message: "Erreur lors de la récupération des dates" });
+  }
+};
+
+// Nombre total d'astros
+// ex : { count: 42 }
+exports.getCount = async (req, res) => {
+  try {
+    const count = await astroModel.countDocuments();
+    res.status(200).json({ count });
+  } catch (error) {
+    console.error("Erreur comptage astros :", error);
+    res.status(500).json({ message: "Erreur lors du comptage des astros" });
+  }
+};

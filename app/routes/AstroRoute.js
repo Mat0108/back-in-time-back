@@ -8,4 +8,7 @@ module.exports = (server, corsConfig) => {
     server.get("/astro/getById/:astroId", cors(corsConfig), AstroController.getAstroById);
     server.post("/astro/getByTagsAndDates", cors(corsConfig), AstroController.getAstroByTagsAndDates);
     server.post("/astro/createMultiple", upload.array("files", 10), cors(corsConfig), AstroController.createMultipleAstro);
+    server.get("/astro/getAllTag", cors(corsConfig), AstroController.getAllTag);
+    server.get("/astro/getAllDate", cors(corsConfig), AstroController.getAllDate);
+    server.get("/astro/getCount", cors(corsConfig), AstroController.getCount);
 }

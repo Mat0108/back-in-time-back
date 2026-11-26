@@ -5,7 +5,7 @@ const sharp = require("sharp");
 exports.getAllAstro = async (req,res)=>{
     const { page = 1, limit = 10 } = req.body;
     try {
-      const [tableaux, total] = await Promise.all([
+      const [astros, total] = await Promise.all([
         astroModel.find()
           .skip((page - 1) * limit)
           .limit(limit),
@@ -16,7 +16,7 @@ exports.getAllAstro = async (req,res)=>{
         total,
         page,
         limit,
-        tableaux,
+        astros,
       });
     } catch (error) {
       console.error("Erreur pagination :", error);

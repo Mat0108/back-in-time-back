@@ -103,6 +103,18 @@ const PORT = process.env.NODE_DOCKER_PORT || 8080;
 https.createServer(options, app).listen(PORT, () => {
    console.log("✅ Serveur HTTPS en route sur https://localhost:8080");
 });*/
+// Gestionnaire d'erreurs (doit être déclaré après toutes les routes) :
+// renvoie un JSON clair au lieu d'une page HTML avec la trace de la pile
+app.use((err, req, res, next) => {
+  console.error(`Erreur sur ${req.method} ${req.originalUrl} :`, err.message);
+  if (res.headersSent) return next(err);
+  // Erreurs de lecture du formulaire (multer / busboy) : la requête est mal formée
+  if (err.name === "MulterError" || /end of form|boundary/i.test(err.message)) {
+    return res.status(400).json({ message: "Formulaire d'upload invalide ou incomplet", detail: err.message });
+  }
+  res.status(err.status || 500).json({ message: "Erreur serveur" });
+});
+
 const PORT =  8083
 app.listen(PORT, () => console.log(`✅ Node HTTP sur ${PORT}`));
 module.exports= app

@@ -20,15 +20,12 @@ async function enregistrer(astroId, buffer, suffixe = "") {
   return PUBLIC_PREFIX + nom;
 }
 
-// Lit une image : soit un fichier (nouveau format), soit une data URL base64 (anciens astros)
+// Lit le fichier correspondant à un chemin public
 async function lire(valeur) {
-  if (valeur.startsWith("data:")) {
-    return Buffer.from(valeur.replace(/^data:.+;base64,/, ""), "base64");
-  }
   return fs.promises.readFile(cheminDisque(valeur));
 }
 
-// Supprime les fichiers donnés (ignore les valeurs vides, les data URL et les fichiers déjà absents)
+// Supprime les fichiers donnés (ignore les valeurs vides et les fichiers déjà absents)
 async function supprimer(...valeurs) {
   await Promise.all(
     valeurs

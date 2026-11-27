@@ -5,9 +5,6 @@ const sharp = require("sharp");
 const mongoose = require("mongoose");
 const astroFiles = require("../utils/astroFiles");
 
-// Champ exclu des listes : la 4K n'est donnée que via /astro/get4k
-const SANS_HIGHRES = "-imageHighRes";
-
 // Fabrique les deux versions d'une image à partir du fichier d'origine,
 // les écrit sur le disque et renvoie leurs chemins publics :
 // - image        : aperçu 1920 px de large
@@ -38,7 +35,6 @@ exports.getAllAstro = async (req,res)=>{
     try {
       const [astros, total] = await Promise.all([
         astroModel.find()
-          .select(SANS_HIGHRES)
           .skip((page - 1) * limit)
           .limit(limit),
           
@@ -57,7 +53,7 @@ exports.getAllAstro = async (req,res)=>{
     }
 }
 exports.getAstroById = (req,res) =>{
-    astroModel.findById({_id:req.params.astroId}).select(SANS_HIGHRES).exec((error, tableau) => {
+    astroModel.findById({_id:req.params.astroId}).exec((error, tableau) => {
         if (error) {
             res.status(401);
             res.json({message:"Impossible de récupérer le astro"})
@@ -125,7 +121,7 @@ exports.getAstroByTagsAndDates = async (req, res) => {
     if (tags.length) filter.tag = { $in: tags };
     if (dates.length) filter.date = { $in: dates.map(Number) };
 
-    const astros = await astroModel.find(filter).select(SANS_HIGHRES);
+    const astros = await astroModel.find(filter);
     res.status(200).json(astros);
   } catch (error) {
     console.error("Erreur filtre astro :", error);
@@ -179,7 +175,7 @@ exports.rotateImage = async (req, res) => {
     }
 
     const angle = req.body.angle ?? 90;
-    // Lit l'image (fichier ou ancien base64), la fait tourner et l'écrit dans un nouveau fichier
+    // Lit l'image, la fait tourner et l'écrit dans un nouveau fichier
     const tourner = async (valeur, suffixe) =>
       astroFiles.enregistrer(
         astro._id,
@@ -188,19 +184,18 @@ exports.rotateImage = async (req, res) => {
       );
 
     // Les deux versions tournent ensemble pour rester dans le même sens
-    // (les anciens astros n'ont pas forcément de imageHighRes)
     const [newImage, newHighRes] = await Promise.all([
       tourner(astro.image, ""),
-      astro.imageHighRes ? tourner(astro.imageHighRes, "-4k") : null,
+      tourner(astro.imageHighRes, "-4k"),
     ]);
 
     const anciens = [astro.image, astro.imageHighRes];
     astro.image = newImage;
-    if (newHighRes) astro.imageHighRes = newHighRes;
+    astro.imageHighRes = newHighRes;
     await astro.save();
     await astroFiles.supprimer(...anciens); // on supprime les anciens fichiers seulement une fois la base à jour
 
-    res.status(200).json({ image: newImage });
+    res.status(200).json({ image: astro.image, imageHighRes: astro.imageHighRes });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Impossible de faire pivoter l'image" });
@@ -222,7 +217,7 @@ exports.updateImage = async (req, res) => {
     const astro = await astroModel.findByIdAndUpdate(
       ancien._id,
       { image, imageHighRes },
-      { new: true, projection: SANS_HIGHRES } // renvoie la version modifiée, sans la 4K
+      { new: true } // renvoie la version modifiée
     );
     await astroFiles.supprimer(ancien.image, ancien.imageHighRes);
 

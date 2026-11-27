@@ -2,13 +2,46 @@
 const astroModel = require("../models/AstroModel");
 
 const sharp = require("sharp");
+const mongoose = require("mongoose");
+const astroFiles = require("../utils/astroFiles");
+
+// Champ exclu des listes : la 4K n'est donnée que via /astro/get4k
+const SANS_HIGHRES = "-imageHighRes";
+
+// Fabrique les deux versions d'une image à partir du fichier d'origine,
+// les écrit sur le disque et renvoie leurs chemins publics :
+// - image        : aperçu 1920 px de large
+// - imageHighRes : 4K, plus grand côté à 3840 px max (marche aussi pour les photos verticales)
+// withoutEnlargement : une petite image n'est jamais agrandie
+async function genererImages(astroId, buffer) {
+  const [preview, highRes] = await Promise.all([
+    sharp(buffer)
+      .rotate() // applique l'orientation EXIF (photo prise de travers)
+      .resize({ width: 1920, withoutEnlargement: true })
+      .jpeg({ quality: 95 })
+      .toBuffer(),
+    sharp(buffer)
+      .rotate()
+      .resize({ width: 3840, height: 3840, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 90 })
+      .toBuffer(),
+  ]);
+  const [image, imageHighRes] = await Promise.all([
+    astroFiles.enregistrer(astroId, preview),
+    astroFiles.enregistrer(astroId, highRes, "-4k"),
+  ]);
+  return { image, imageHighRes };
+}
+
 exports.getAllAstro = async (req,res)=>{
     const { page = 1, limit = 10 } = req.body;
     try {
       const [astros, total] = await Promise.all([
         astroModel.find()
+          .select(SANS_HIGHRES)
           .skip((page - 1) * limit)
           .limit(limit),
+          
         astroModel.countDocuments(),
       ]);
 
@@ -24,7 +57,7 @@ exports.getAllAstro = async (req,res)=>{
     }
 }
 exports.getAstroById = (req,res) =>{
-    astroModel.findById({_id:req.params.astroId}).exec((error, tableau) => {
+    astroModel.findById({_id:req.params.astroId}).select(SANS_HIGHRES).exec((error, tableau) => {
         if (error) {
             res.status(401);
             res.json({message:"Impossible de récupérer le astro"})
@@ -53,21 +86,25 @@ exports.createMultipleAstro = async (req, res) => {
       data = Object.values(data);
     }
 
-    console.log(req.body.data)
     await Promise.all(req.files.map(async (file, pos) => {
-      const previewBuffer = await sharp(file.buffer)
-        .rotate()
-        .resize({ width: 1920, withoutEnlargement: true })
-        .jpeg({ quality: 85 })
-        .toBuffer();
+      // On fixe l'_id avant la création pour nommer les fichiers avec
+      const _id = new mongoose.Types.ObjectId();
+      const { image, imageHighRes } = await genererImages(_id, file.buffer);
 
       const meta = data[pos] ?? {};
 
-      await astroModel.create({
-        image: `data:image/jpeg;base64,${previewBuffer.toString("base64")}`,
-        tag: meta.tag,
-        date: Number(meta.date)
-      });
+      try {
+        await astroModel.create({
+          _id,
+          image,
+          imageHighRes,
+          tag: meta.tag,
+          date: Number(meta.date)
+        });
+      } catch (err) {
+        await astroFiles.supprimer(image, imageHighRes); // pas de fichiers orphelins
+        throw err;
+      }
 
       results.push({
         filename: file.originalname,
@@ -88,7 +125,7 @@ exports.getAstroByTagsAndDates = async (req, res) => {
     if (tags.length) filter.tag = { $in: tags };
     if (dates.length) filter.date = { $in: dates.map(Number) };
 
-    const astros = await astroModel.find(filter);
+    const astros = await astroModel.find(filter).select(SANS_HIGHRES);
     res.status(200).json(astros);
   } catch (error) {
     console.error("Erreur filtre astro :", error);
@@ -136,24 +173,102 @@ exports.getCount = async (req, res) => {
 
 exports.rotateImage = async (req, res) => {
   try {
-    const image = await astroModel.findById(req.params.astroId);
-    if (!image) {
+    const astro = await astroModel.findById(req.params.astroId);
+    if (!astro) {
       return res.status(404).json({ message: "Image introuvable" });
     }
 
-    const rotatedBuffer = await sharp(
-      Buffer.from(image.image.replace(/^data:.+;base64,/, ""), "base64")
-    )
-      .rotate(req.body.angle ?? 90)
-      .toBuffer();
+    const angle = req.body.angle ?? 90;
+    // Lit l'image (fichier ou ancien base64), la fait tourner et l'écrit dans un nouveau fichier
+    const tourner = async (valeur, suffixe) =>
+      astroFiles.enregistrer(
+        astro._id,
+        await sharp(await astroFiles.lire(valeur)).rotate(angle).jpeg({ quality: 95 }).toBuffer(),
+        suffixe
+      );
 
-    const newImage = `data:image/jpeg;base64,${rotatedBuffer.toString("base64")}`;
-    image.image = newImage;
-    await image.save();
+    // Les deux versions tournent ensemble pour rester dans le même sens
+    // (les anciens astros n'ont pas forcément de imageHighRes)
+    const [newImage, newHighRes] = await Promise.all([
+      tourner(astro.image, ""),
+      astro.imageHighRes ? tourner(astro.imageHighRes, "-4k") : null,
+    ]);
+
+    const anciens = [astro.image, astro.imageHighRes];
+    astro.image = newImage;
+    if (newHighRes) astro.imageHighRes = newHighRes;
+    await astro.save();
+    await astroFiles.supprimer(...anciens); // on supprime les anciens fichiers seulement une fois la base à jour
 
     res.status(200).json({ image: newImage });
   } catch (error) {
     console.error(error);
-    res.status(500).json({ message: "Impossible de faire pivoter l'image", error });
+    res.status(500).json({ message: "Impossible de faire pivoter l'image" });
+  }
+};
+
+// Remplace l'image d'un astro : un nouveau fichier (champ "file") régénère image ET imageHighRes
+exports.updateImage = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ message: "Aucun fichier envoyé (champ 'file')" });
+    }
+    const ancien = await astroModel.findById(req.params.astroId).select("image imageHighRes");
+    if (!ancien) {
+      return res.status(404).json({ message: "Astro introuvable" });
+    }
+
+    const { image, imageHighRes } = await genererImages(ancien._id, req.file.buffer);
+    const astro = await astroModel.findByIdAndUpdate(
+      ancien._id,
+      { image, imageHighRes },
+      { new: true, projection: SANS_HIGHRES } // renvoie la version modifiée, sans la 4K
+    );
+    await astroFiles.supprimer(ancien.image, ancien.imageHighRes);
+
+    res.status(200).json(astro);
+  } catch (error) {
+    console.error("Erreur mise à jour image astro :", error);
+    res.status(500).json({ message: "Impossible de mettre à jour l'image" });
+  }
+};
+
+// Renvoie uniquement la version 4K d'un astro
+// ex : { _id: "...", imageHighRes: "/astro/files/<id>-<v>-4k.jpg" }
+exports.get4k = async (req, res) => {
+  try {
+    const astro = await astroModel.findById(req.params.astroId).select("imageHighRes");
+    if (!astro) {
+      return res.status(404).json({ message: "Astro introuvable" });
+    }
+    if (!astro.imageHighRes) {
+      return res.status(404).json({ message: "Pas de version 4K pour cet astro" });
+    }
+    res.status(200).json(astro);
+  } catch (error) {
+    console.error("Erreur récupération 4K :", error);
+    res.status(500).json({ message: "Impossible de récupérer l'image 4K" });
+  }
+};
+
+// Supprime un astro : le document en base ET ses deux fichiers image
+exports.deleteAstro = async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.astroId)) {
+      return res.status(400).json({ message: "Identifiant invalide" });
+    }
+    // findByIdAndDelete renvoie le document supprimé : on connaît ainsi les fichiers à effacer
+    const astro = await astroModel.findByIdAndDelete(req.params.astroId);
+    if (!astro) {
+      return res.status(404).json({ message: "Astro introuvable" });
+    }
+    // Base d'abord, fichiers ensuite : en cas de souci on garde au pire un fichier orphelin,
+    // jamais un astro en base qui pointe vers une image disparue
+    await astroFiles.supprimer(astro.image, astro.imageHighRes);
+
+    res.status(200).json({ message: "Astro supprimé", _id: astro._id });
+  } catch (error) {
+    console.error("Erreur suppression astro :", error);
+    res.status(500).json({ message: "Impossible de supprimer l'astro" });
   }
 };

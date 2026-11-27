@@ -15,6 +15,9 @@ services:
         - NODE_PORT= 8083
         - MONGODB_URL=mongodb://admin:F8G3iKGT%408cASsGy@37.59.112.87:27017/BackInTime?authSource=admin&authMechanism=SCRAM-SHA-256
 
+    volumes:
+      # images des astros (voir app/utils/astroFiles.js) : survivent aux rebuilds du conteneur
+      - astro:/app/uploads/astro
     stdin_open: true
     tty: true
     cap_drop:
@@ -25,3 +28,7 @@ services:
 networks:
   web:
       external: true
+
+volumes:
+  astro:
+    name: astro # nom exact du volume (sinon Docker le préfixe avec le nom du dossier : back_astro)

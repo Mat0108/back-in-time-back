@@ -3,6 +3,7 @@ const Schema = mongoose.Schema;
 
 let astroSchema = new Schema({
     image: { type: String},
+    imageHighRes: {type: String},
     tag:[{ type:String}],
     date:{type: Number} //ex 2022 
 });

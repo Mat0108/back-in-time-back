@@ -82,7 +82,7 @@ const imageRoute = require("./app/routes/imageRoute");
 const albumRoute = require("./app/routes/albumRoute");
 const astroRoute = require("./app/routes/AstroRoute")
 authRoute(app,corsOptions); // pas d'ApiChecker ici : c'est cette route qui délivre le token
-astroRoute(app,corsOptions);
+astroRoute(app,corsOptions,ApiChecker); // lecture publique, modifications protégées par le token
 imageRoute(app,corsOptions,ApiChecker);
 albumRoute(app,corsOptions,ApiChecker)
 app.get("/", (req, res) => {

@@ -31,3 +31,5 @@ yarn-error.log*
 localhost+2*
 
 mongo-data/
+# images des astros (stockées dans le volume Docker "astro" en prod)
+/uploads

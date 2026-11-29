@@ -18,6 +18,8 @@ services:
     volumes:
       # images des astros (voir app/utils/astroFiles.js) : survivent aux rebuilds du conteneur
       - astro:/app/uploads/astro
+      # images des albums, un sous-dossier par album (voir app/utils/albumFiles.js)
+      - albums:/app/uploads/albums
     stdin_open: true
     tty: true
     cap_drop:
@@ -32,3 +34,5 @@ networks:
 volumes:
   astro:
     name: astro # nom exact du volume (sinon Docker le préfixe avec le nom du dossier : back_astro)
+  albums:
+    name: albums

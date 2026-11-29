@@ -1,6 +1,8 @@
 const imageModel = require("../models/ImageModel")
 const albumModel = require("../models/albumModel")
 const sharp = require("sharp");
+const mongoose = require("mongoose");
+const albumFiles = require("../utils/albumFiles");
 /*
 req.files []
 album : number
@@ -26,6 +28,12 @@ exports.createMultipleImage = async (req, res) => {
       data = Object.values(data);
     }
 
+    // Le numéro d'album sert de nom de dossier : il est obligatoire et doit être un entier
+    const albumId = req.body.albumId;
+    if (!albumFiles.albumValide(albumId)) {
+      return res.status(400).send("albumId manquant ou invalide (entier attendu)");
+    }
+
     const results = [];
 
     await Promise.all(req.files.map(async (file, pos) => {
@@ -35,13 +43,23 @@ exports.createMultipleImage = async (req, res) => {
         .jpeg({ quality: 85 })
         .toBuffer();
 
+      // On fixe l'_id avant la création pour nommer le fichier avec
+      const _id = new mongoose.Types.ObjectId();
+      const image = await albumFiles.enregistrer(albumId, _id, previewBuffer);
+
       const meta = data[pos] ?? {};
-      await imageModel.create({
-        image: `data:image/jpeg;base64,${previewBuffer.toString("base64")}`,
-        albumId: req.body.albumId,
-        page: meta.page !== undefined ? Number(meta.page) : undefined,
-        description: meta.description
-      });
+      try {
+        await imageModel.create({
+          _id,
+          image,
+          albumId: Number(albumId),
+          page: meta.page !== undefined ? Number(meta.page) : undefined,
+          description: meta.description
+        });
+      } catch (err) {
+        await albumFiles.supprimer(image); // pas de fichier orphelin
+        throw err;
+      }
 
       results.push({
         filename: file.originalname,
@@ -107,17 +125,18 @@ exports.rotateImage = async (req, res) => {
       return res.status(404).json({ message: "Image introuvable" });
     }
 
-    const rotatedBuffer = await sharp(
-      Buffer.from(image.image.replace(/^data:.+;base64,/, ""), "base64")
-    )
+    const rotatedBuffer = await sharp(await albumFiles.lire(image.image))
       .rotate(req.body.angle ?? 90)
+      .jpeg({ quality: 85 })
       .toBuffer();
 
-    const newImage = `data:image/jpeg;base64,${rotatedBuffer.toString("base64")}`;
-    image.image = newImage;
+    // Nouveau fichier (nouveau nom), puis suppression de l'ancien une fois la base à jour
+    const ancien = image.image;
+    image.image = await albumFiles.enregistrer(image.albumId, image._id, rotatedBuffer);
     await image.save();
+    await albumFiles.supprimer(ancien);
 
-    res.status(200).json({ image: newImage });
+    res.status(200).json({ image: image.image });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Impossible de faire pivoter l'image", error });
@@ -132,6 +151,8 @@ exports.removeImage = async (req, res) => {
     if (!image) {
       return res.status(404).json({ message: "Image introuvable" });
     }
+    // Base d'abord, fichier ensuite : au pire un fichier orphelin, jamais une image en base sans fichier
+    await albumFiles.supprimer(image.image);
     res.status(200).json(image);
   } catch (error) {
     console.error(error);

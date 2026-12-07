@@ -54,6 +54,7 @@ exports.createMultipleImage = async (req, res) => {
           image,
           albumId: Number(albumId),
           page: meta.page !== undefined ? Number(meta.page) : undefined,
+          positionImage: meta.positionImage !== undefined ? Number(meta.positionImage) : undefined,
           description: meta.description
         });
       } catch (err) {
@@ -89,6 +90,7 @@ exports.updateImages = async (req, res) => {
         update: {
           $set: {
             "page": item.page,
+            "positionImage":item.positionImage,
             "description":item.description
           }
         }

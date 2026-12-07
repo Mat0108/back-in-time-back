@@ -11,6 +11,7 @@ let imageSchema = new Schema({
     image: { type: String },
     albumId: {type: Number},
     page: { type: Number},
+    positionImage: {type: Number},
     description:{ type:String}
 });
 

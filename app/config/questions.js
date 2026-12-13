@@ -12,8 +12,8 @@ const questions = [
   { id: 3, question: "Ou est la maison de campagne ? (ou quel grande ville proche)", answers: ["morienval", "crepy","crepy-en-valois","crepy en valois", "compeigne"] },
   { id: 4, question: "Dans quelle stations de ski on va ?", answers: ["crans montana","crans"] },
   { id: 5, question: "Dans quel régions on est allé lorsque Manon est né ", answers:["Corse"]},
-  { id: 6, question: "Qui est né a deux jours d’écart de Matthieu ",answers:["Manon"]}
-  { id: 7, question:"Quel est le nom de l'échelle du train de papa",answers:["échelle O","O", "echelle O","0","échelle 0", "echelle 0"]}
+  { id: 6, question: "Qui est né a deux jours d’écart de Matthieu ",answers:["Manon"]},
+  { id: 7, question:"Quel est le nom de l'échelle du train de papa",answers:["échelle O","O", "echelle O","0","échelle 0", "echelle 0"]},
   { id: 8, question:"Quel est le meilleur ami de Guillaume",answers:["Erwan"]},
   { id: 9, question:"A quel jeu de société on joue le plus ?",answers:["Aventurier du rail"]},
   { id: 10, question:"Comment s’appelait le premier cheval de Marie",answers:["Charbon"]},

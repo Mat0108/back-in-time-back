@@ -145,6 +145,27 @@ exports.rotateImage = async (req, res) => {
   }
 };
 
+// body : { description: string }  -> renvoie l'image mise à jour
+exports.updateCommentaire = async (req, res) => {
+  try {
+    const description = req.body.description ?? "";
+    if (typeof description !== "string") {
+      return res.status(400).json({ message: "description doit être une chaîne" });
+    }
+    const image = await imageModel.findByIdAndUpdate(
+      req.params.imageId,
+      { $set: { description } },
+      { new: true } // renvoie le document après modification
+    );
+    if (!image) {
+      return res.status(404).json({ message: "Image introuvable" });
+    }
+    res.status(200).json(image);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Impossible de mettre à jour le commentaire", error });
+  }
+};
 
 
 exports.removeImage = async (req, res) => {

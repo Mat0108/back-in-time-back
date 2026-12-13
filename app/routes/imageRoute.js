@@ -22,6 +22,8 @@ module.exports = (server,corsConfig,ApiChecker) => {
 
     server.get("/image/:imageId",cors(corsConfig),ApiChecker,imageController.getImage)
     server.post("/image/:imageId/rotate",cors(corsConfig),ApiChecker,imageController.rotateImage)
+    server.post("/image/:imageId/updateCommentaire",cors(corsConfig),ApiChecker,imageController.updateCommentaire)
+    
     server.delete("/image/:imageId",cors(corsConfig),ApiChecker,imageController.removeImage)
 
 
